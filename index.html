@@ -967,16 +967,21 @@
                 <h2 class="font-bold text-base text-slate-800 dark:text-white">Clasificación y Saneamiento Automático</h2>
                 <p class="text-xs text-slate-500 dark:text-slate-400">Actualiza categorías, repara tildes rotas de BBVA o revisa pendientes en la bandeja rápida.</p>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button onclick="reclasificarTodo()" class="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold py-3 px-4 rounded-xl text-xs shadow-md">
-                        ✨ Actualizar categorías ahora
+                    <button onclick="reclasificarSoloOtrosGastos()" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold py-3 px-4 rounded-xl text-xs shadow-md">
+                        🎯 Limpiar solo Otros gastos
                     </button>
-                    <button onclick="sanearTextosBBVAExistentes()" class="w-full bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-800 dark:text-sky-300 font-bold py-3 px-4 rounded-xl text-xs border border-sky-200/70 dark:border-sky-800">
-                        🔤 Reparar tildes BBVA rotas
+                    <button onclick="reclasificarTodo()" class="w-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-bold py-3 px-4 rounded-xl text-xs shadow-md">
+                        ✨ Reclasificar todo
                     </button>
                 </div>
-                <button onclick="abrirBandejaRapida()" class="w-full bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 font-bold py-2.5 px-4 rounded-xl text-xs border border-amber-200/80 dark:border-amber-800">
-                    ⚡ Abrir Bandeja de Revisión Rápida
-                </button>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button onclick="sanearTextosBBVAExistentes()" class="w-full bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 text-sky-800 dark:text-sky-300 font-bold py-2.5 px-4 rounded-xl text-xs border border-sky-200/70 dark:border-sky-800">
+                        🔤 Reparar tildes BBVA rotas
+                    </button>
+                    <button onclick="abrirBandejaRapida()" class="w-full bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-800 dark:text-amber-300 font-bold py-2.5 px-4 rounded-xl text-xs border border-amber-200/80 dark:border-amber-800">
+                        ⚡ Bandeja de Revisión Rápida
+                    </button>
+                </div>
             </div>
 
             <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-200/70 dark:border-slate-800 space-y-3">
@@ -2368,21 +2373,40 @@
             actualizarVista();
 
             const baseComercio = mov.concepto.split(' - ')[0].trim();
-            const baseNorm = normalizarTexto(baseComercio);
-            if (baseNorm.length >= 3 && !['bizum', 'transferencia realizada', 'transferencia recibida', 'pago de adeudo directo sepa', 'recibo tarjeta credito'].includes(baseNorm)) {
-                const iguales = movimientos.filter(m => m.id !== id && normalizarTexto(m.concepto.split(' - ')[0]) === baseNorm && m.categoria !== nuevaCat);
+            const baseNorm = normalizarClaveComercio(mov.concepto) || normalizarTexto(baseComercio);
+            const esGenerico = !baseNorm || baseNorm.length < 3 || ['bizum', 'transferencia realizada', 'transferencia recibida', 'pago de adeudo directo sepa', 'recibo tarjeta credito', 'sin concepto'].includes(baseNorm);
+            if (!esGenerico) {
+                const iguales = movimientos.filter(m => {
+                    if (m.id === id || m.categoria === nuevaCat) return false;
+                    const cKey = normalizarClaveComercio(m.concepto) || normalizarTexto(m.concepto.split(' - ')[0]);
+                    return cKey === baseNorm;
+                });
+                const yaTieneRegla = reglasPropias.some(r => r.keyword === baseNorm && r.categoria === nuevaCat);
                 if (iguales.length > 0) {
                     mostrarToast(
                         `Hay ${iguales.length} mov. más de "${baseComercio}".`,
-                        `Cambiar todos`,
+                        `Cambiar todos + Regla`,
                         () => {
                             iguales.forEach(m => { m.categoria = nuevaCat; m.manual = true; });
                             reglasPropias = reglasPropias.filter(r => r.keyword !== baseNorm);
                             reglasPropias.unshift({ keyword: baseNorm, categoria: nuevaCat });
                             guardarDatos();
                             renderizarReglasPropias();
+                            renderizarComerciosFrecuentesOtrosGastos();
                             actualizarVista();
-                            mostrarToast(`✅ ${iguales.length} actualizados y regla guardada.`);
+                            mostrarToast(`✅ ${iguales.length} actualizados y regla "${baseNorm}" guardada.`);
+                        }
+                    );
+                } else if (!yaTieneRegla && nuevaCat !== 'Otros gastos' && nuevaCat !== 'Otros ingresos') {
+                    mostrarToast(
+                        `Asignado a ${iconoCategoria(nuevaCat)} ${nuevaCat}.`,
+                        `📌 Recordar "${baseComercio.slice(0, 18)}"`,
+                        () => {
+                            reglasPropias = reglasPropias.filter(r => r.keyword !== baseNorm);
+                            reglasPropias.unshift({ keyword: baseNorm, categoria: nuevaCat });
+                            guardarDatos();
+                            renderizarReglasPropias();
+                            mostrarToast(`📌 Regla guardada: "${baseNorm}" → ${nuevaCat}`);
                         }
                     );
                 }
@@ -2503,6 +2527,113 @@
             return compensados;
         }
 
+        // ================= MEMORIA AUTOMÁTICA DE COMERCIOS DEL HISTORIAL =================
+        let _indiceComerciosCache = null;
+        let _indiceComerciosVersion = -1;
+
+        function normalizarClaveComercio(concepto) {
+            let c = normalizarTexto(concepto)
+                .replace(/\s*-\s*pago con tarjeta\s*$/i, '')
+                .replace(/\s*-\s*pago de adeudo directo sepa.*$/i, '')
+                .replace(/\s*-\s*recibo tarjeta credito.*$/i, '')
+                .replace(/^(?:sumup|sq|zettle|izettle|iz)\s*\*+\s*/i, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+            if (!c) return '';
+            if (c.startsWith('bizum') || c.startsWith('transferencia') || c.startsWith('traspaso') || c.startsWith('abono ') || c.startsWith('ret. efectivo') || c.startsWith('pago de recibos')) {
+                return '';
+            }
+            const parts = c.split(' ').filter(Boolean);
+            const codPais = new Set(['es', 'it', 'fr', 'pt', 'de', 'uk', 'us', 'ie', 'be', 'nl']);
+            if (parts.length >= 3 && codPais.has(parts[parts.length - 1])) parts.pop();
+            const ciudades = new Set(['valencia', 'barcelona', 'madrid', 'torrent', 'torrente', 'sabadell', 'hospitalet', 'terrassa', 'zaragoza', 'sevilla', 'bilbao', 'alicante', 'alboraya', 'alboraia', 'massalfassar', 'xativa', 'gandia', 'benidorm', 'paterna', 'mislata', 'burjassot', 'quart', 'manises', 'aldaia', 'alfafar', 'catarroja', 'sedavi', 'viladecans', 'badalona', 'cornella', 'mataro']);
+            while (parts.length >= 2 && ciudades.has(parts[parts.length - 1])) parts.pop();
+            const sufijosLegales = new Set(['sl', 's.l.', 's.l', 'slu', 's.l.u.', 's.l.u', 'sa', 's.a.', 's.a', 'cb', 'c.b.', 'c.b', 'sc', 's.c.', 's.c', 'scp', 's.c.p.']);
+            while (parts.length >= 2 && sufijosLegales.has(parts[parts.length - 1])) parts.pop();
+            const res = parts.join(' ').trim();
+            if (res.length < 3 || ciudades.has(res) || /^(valencia|barcelona|madrid|espana|sin concepto)$/.test(res)) return '';
+            return res;
+        }
+
+        function obtenerIndiceComerciosHistorial() {
+            if (_indiceComerciosCache && _indiceComerciosVersion === _stateVersion) {
+                return _indiceComerciosCache;
+            }
+            const conteo = new Map();
+            const excluidas = new Set(['Otros gastos', 'Otros ingresos', 'Transferencias', 'Viajes']);
+            for (let i = 0; i < movimientos.length; i++) {
+                const m = movimientos[i];
+                if (!m || !m.categoria || excluidas.has(m.categoria)) continue;
+                const clave = normalizarClaveComercio(m.concepto);
+                if (!clave) continue;
+                const mapKey = `${m.tipo}|${clave}`;
+                let votos = conteo.get(mapKey);
+                if (!votos) { votos = {}; conteo.set(mapKey, votos); }
+                votos[m.categoria] = (votos[m.categoria] || 0) + (m.manual ? 3 : 1);
+            }
+            const ganador = new Map();
+            conteo.forEach((votos, mapKey) => {
+                let mejorCat = null;
+                let mejorScore = 0;
+                Object.entries(votos).forEach(([cat, sc]) => {
+                    if (sc > mejorScore) { mejorScore = sc; mejorCat = cat; }
+                });
+                if (mejorCat) ganador.set(mapKey, mejorCat);
+            });
+            _indiceComerciosCache = ganador;
+            _indiceComerciosVersion = _stateVersion;
+            return ganador;
+        }
+
+        function buscarCategoriaEnHistorial(concepto, tipo) {
+            const clave = normalizarClaveComercio(concepto);
+            if (!clave) return null;
+            const idx = obtenerIndiceComerciosHistorial();
+            const directo = idx.get(`${tipo}|${clave}`);
+            if (directo) return directo;
+            if (clave.length >= 6) {
+                const pref = `${tipo}|`;
+                for (const [k, cat] of idx.entries()) {
+                    if (!k.startsWith(pref)) continue;
+                    const stored = k.slice(pref.length);
+                    if (stored.length >= 6 && (clave.startsWith(stored + ' ') || stored.startsWith(clave + ' '))) {
+                        return cat;
+                    }
+                }
+            }
+            return null;
+        }
+
+        function reclasificarSoloOtrosGastos(mostrarDetalle = true) {
+            let movidos = 0;
+            const porCat = {};
+            movimientos.forEach(m => {
+                if (m.categoria !== 'Otros gastos' && m.categoria !== 'Otros ingresos') return;
+                const nueva = detectarCategoriaAutomatica(m.concepto, m.tipo, m.fecha);
+                if (nueva && nueva !== m.categoria) {
+                    m.categoria = nueva;
+                    movidos++;
+                    porCat[nueva] = (porCat[nueva] || 0) + 1;
+                }
+            });
+            if (movidos > 0) {
+                guardarDatos();
+                renderizarComerciosFrecuentesOtrosGastos();
+                actualizarVista();
+                if (mostrarDetalle) {
+                    const top = Object.entries(porCat)
+                        .sort((a, b) => b[1] - a[1])
+                        .slice(0, 3)
+                        .map(([cat, n]) => `${iconoCategoria(cat)} ${n}`)
+                        .join(' · ');
+                    mostrarToast(`🎯 ${movidos} apuntes sacados de Otros gastos (${top}).`);
+                }
+            } else if (mostrarDetalle) {
+                mostrarToast('✓ No hay más comercios reconocibles en Otros gastos.');
+            }
+            return movidos;
+        }
+
         function reclasificarTodo(forzarManuales = false) {
             let actualizados = 0;
             let respetados = 0;
@@ -2592,7 +2723,7 @@
             }
 
             // 4. REGALOS
-            const regalosKw = ['regalo', 'boda', 'flores', 'floristeria', 'ramo', 'cumpleanos', 'herrera flor cortada', 'gorgos 25'];
+            const regalosKw = ['regalo', 'regalus', 'boda', 'flores', 'floristeria', 'ramo', 'cumpleanos', 'compleanos', 'herrera flor cortada', 'gorgos 25'];
             if (regalosKw.some(k => contiene(c, k))) {
                 return "Regalos";
             }
@@ -2600,7 +2731,8 @@
             // 5. OBLIGACIONES, PRÉSTAMOS Y FORMACIÓN
             const obligKw = [
                 'prestamo', 'seguro', 'mutua', 'mapfre', 'allianz', 'axa', 'zurich', 'generali',
-                'impuesto', 'ayuntamiento', 'aeat', 'agencia estatal de administracion tributaria', 'devoluciones tributarias', 'hacienda', 'tasa$', 'tasas$', 'multa', 'notaria', 'gestoria', 'abogado',
+                'impuesto', 'ayuntamiento', 'aeat', 'agencia estatal de administracion tributaria', 'devoluciones tributarias', 'devolucion irpf', 'irpf', 'hacienda', 'tasa$', 'tasas$', 'multa', 'notaria', 'gestoria', 'abogado',
+                'dni/pasaporte', 'pasaporte', 'troncal semana',
                 'semaf', 'sindicato', 'afiliacion', 'uni$', 'universidad', 'matricula', 'inscripcion', 'academia', 'curso', 'master$', 'oposicion',
                 'informe real decreto', 'repro expres', 'copisteria', 'educando tu mirada', 'federacion', 'pago de recibos',
                 'muizz copy house', 'multicopia valencia', 'fpt oficina tecnica', 'mi repro', 'comisiones por servicios', 'comisiones,gastos e inter'
@@ -2614,9 +2746,9 @@
                 'netflix', 'spotify', 'disney', 'prime video', 'amazon prime', 'hbo', 'dazn', 'filmin', 'movistar+',
                 'apple.com/bill', 'icloud', 'google one', 'google storage', 'youtube', 'chatgpt', 'openai', 'adobe',
                 'lightroom', 'microsoft', 'dropbox', 'patreon', 'twitch', 'audible', 'playstation', 'xbox', 'nintendo', 'steam', 'riot', 'win cdkey',
-                'cine', 'kinepolis', 'cinesa', 'yelmo', 'teatro', 'concierto', 'entradas', 'ticketmaster', 'fever', 'dice', 'bigsound', 'gran sonido', 'festival', 'discoteca', 'pub ', 'club ', 'lounge', 'opium',
+                'cine', 'kinepolis', 'cinesa', 'yelmo', 'teatro', 'concierto', 'entradas', 'entrada bsf', 'bsf valencia', 'ticketmaster', 'fever', 'dice', 'bigsound', 'gran sonido', 'festival', 'discoteca', 'disco$', 'pub ', 'club ', 'lounge', 'opium',
                 'despedida', 'despeddia', 'chalet', 'fiesta', 'party', 'cumple', 'bolera', 'escape room', 'museo', 'parque', 'portaventura', 'oceanografic', 'bioparc', 'cashless', 'vivaticket', 'groupon',
-                'ilusiona', 'magik lounge', 'galaxy lounge', 'idasfest', 'gofun', 'falla', 'enterticket',
+                'ilusiona', 'magik lounge', 'galaxy lounge', 'idasfest', 'gofun', 'falla', 'prefallas', 'enterticket', 'binguo', 'binguito', 'musicot', 'juagolin', 'la fabrica dels somnis',
                 'anthropic', 'claude sub', 'sport motor circuit', 'roig arena', 'tardeo', 'danjoscar karting', 'karting abella', 'joventut de badalona', 'havana disco', 'maremoto', 'apolo 23', 'techfun', 'baauls attraction', 'port aventura', 'beachbol', 'marina beach club', 'exit valencia', 'vector ronda'
             ];
             if (ocioKw.some(k => contiene(c, k))) {
@@ -2628,7 +2760,7 @@
                 'farmacia', 'fcia', 'parafarmacia', 'vivagym', 'gimnasio', 'gym', 'fitness', 'basic fit', 'synergym', 'altafit', 'mcfit', 'dir ',
                 'padel', 'tenis', 'futbol', 'muay', 'boxeo', 'piscina', 'deporte', 'carrera', 'dorsal', 'decathlon', 'sprinter', 'intersport',
                 'myprotein', 'hsn', 'prozis', 'creatina', 'suplemento',
-                'dentista', 'clinica', 'hospital', 'medico', 'fisio', 'fisioterap', 'optica', 'psicolog', 'podolog', 'salud',
+                'dentista', 'clinica', 'hospital', 'medico', 'fisio', 'fisioterap', 'optica', 'psicolog', 'podolog', 'salud', 'irrigador bucal',
                 'barber', 'peluqueria', 'estetica', 'druni', 'primor', 'sephora', 'perfumeria', 'cosmetica', 'impress', 'sermesa', 'perfumes gilca',
                 'sgb blasco', 'cl nicas 2p', 'clinicas 2p', 'rockthesport', 'farmallueca', 'cronorunner', 'monumental healthy', 'monumental forma sport', 'warriors martials arts', 'productos gilca', 'secrets picasso', 'rabat$', 'radiologia'
             ];
@@ -2654,13 +2786,16 @@
                 return "Supermercado/Alimentación";
             }
 
-            // 9. TRANSPORTE/ VEHÍCULO
+            // 9. TRANSPORTE/ VEHÍCULO (Incluye licencias de taxi españolas tipo "Licencia 2630" / "Lic. 1158")
+            if (/\b(?:licencia|lic\.)\s*\d{2,5}\b/.test(c)) {
+                return "Transporte/ Vehículo";
+            }
             const transpKw = [
                 'ballenoil', 'plenoil', 'petroprix', 'repsol', 'cepsa', 'bp ', 'galp', 'shell', 'moeve',
-                'gasolinera', 'gasolina', 'carburante', 'carburantes', 'benzina', 'golosan gas', 'combustible', 'e.s.', 'e.s.c.', 'estacion de servicio', 'areas ', 'cia gral nafte',
-                'parking', 'parkings', 'aparcamiento', 'peaje', 'autopista', 'itv', 'sitval', 'taller', 'talleres', 'norauto', 'feuvert', 'mecanico', 'neumatico',
+                'gasolinera', 'gasolina', 'gasolin', 'carburante', 'carburantes', 'benzina', 'golosan gas', 'combustible', 'e.s.', 'e.s.c.', 'estacion de servicio', 'areas ', 'cia gral nafte',
+                'parking', 'parkings', 'parkineo', 'aparcamiento', 'peaje', 'autopista', 'itv', 'sitval', 'taller', 'talleres', 'norauto', 'feuvert', 'mecanico', 'neumatico',
                 'coche', 'civic', 'lavadero', 'dgt', 'mutua madrilena',
-                'renfe', 'iryo', 'ouigo', 'alsa', 'emt$', 'tmb', 'metro$', 'fgv', 'fgc', 'rodalies', 'tranvia',
+                'renfe', 'iryo', 'ouigo', 'alsa', 'emt$', 'tmb', 'metro$', 'fgv', 'fgc', 'rodalies', 'tranvia', 'madrid-vlc', 'madrid vlc', 'transit mom',
                 'bus$', 'buses$', 'autobus', 'autobuses', 'bizkaibus', 'bilman', 'taxi', 'llic', 'cabify', 'uberpayment', 'uber ', 'freenow', 'bolt$', 'bicing', 'valenbisi', 'blablacar',
                 'j.sorolla est', 'e.s tamoil', 'aquanet centros de lavad', 'peymon oil', 'plenergy', 't mobilitat', 'gasofa accidente', 'key matic valencia', 'ferrocarrils de la g.v', 'ssp s.a. - estacion', 'mamp mobilites'
             ];
@@ -2672,7 +2807,7 @@
             const vivKw = [
                 'alquiler', 'hipoteca', 'comunidad', 'inmobiliaria', 'vivienda', 'fianza', 'habitacion',
                 'piso barcelona', 'ikea', 'leroy merlin', 'bricomart', 'obramat', 'bauhaus', 'ferreteria',
-                'hogar', 'colchon', 'jysk', 'maisons du monde', 'conforama', 'tedi', 'bazar', 'almohada', 'ropero', 'cajones',
+                'hogar', 'colchon', 'jysk', 'maisons du monde', 'conforama', 'tedi', 'bazar', 'basar$', 'almohada', 'ropero', 'cajones', 'airfryer', 'router', 'amplificador wifi', 'molde varilla',
                 'iberdrola', 'endesa', 'naturgy', 'repsol luz', 'holaluz', 'octopus', 'energia', 'agua', 'emivasa', 'aigues',
                 'digi$', 'vodafone', 'movistar', 'orange', 'o2$', 'pepephone', 'lowi', 'yoigo', 'masmovil', 'simyo', 'jazztel', 'telefonia', 'fibra', 'internet',
                 'casa trebol', 'fashion home', "la general d'electrodom", 'tienda de telefon', 'multiprecio poeta artola', 'el gran chollo', 'comercial moya'
@@ -2681,13 +2816,17 @@
                 return "Vivienda y suministros";
             }
 
-            // 11. RESTAURANTES/BARES
+            // 11. RESTAURANTES/BARES (Incluye terminales Taco Bell TBxxxx)
+            if (/\btb\d{3,5}\b/.test(c)) {
+                return "Restaurantes/bares";
+            }
             const restKw = [
-                'restaurante', 'rte.', 'rte ', 'bar$', 'cafeteria', 'cafe', 'coffee', 'starbucks', 'mcdonald', 'mc donald', 'burger', 'burguer', 'bk1', 'bk2', 'bk ', 'kfc', 'popeyes', 'taco bell', 'telepizza', 'domino', 'pizza', 'pizzeria', 'tagliatella',
+                'restaurante', 'rte.', 'rte ', 'bar$', 'cafeteria', 'cafe', 'coffee', 'cofix', 'starbucks', 'mcdonald', 'mc donald', 'burger', 'burguer', 'bk1', 'bk2', 'bk ', 'kfc', 'popeyes', 'taco bell', 'telepizza', 'domino', 'pizza', 'pizzeria', 'tagliatella',
                 'glovo', 'uber eats', 'uber *eats', 'just eat', 'deliveroo', 'vips', 'foster', 'goiko', 'tgb', '100 montaditos', 'saona', 'voltereta', 'cien montaditos', 'hundred', 'jenkins',
-                'birra', 'beer', 'cerveceria', 'cerveza', 'copas', 'cubata', 'vermut', 'tapa', 'tapas', 'vino', 'cata$',
-                'comida', 'cena', 'almuerzo', 'desayuno', 'merienda', 'bocadillo', 'bocata', 'bocateria', 'bocadelia', 'hamburguesa', 'sushi', 'ramen', 'kebab', 'shawarma', 'donner', 'doner', 'burrito', 'tacos', 'chino', 'thai', 'wok', 'buffet', 'brunch',
+                'birra', 'beer', 'cerveceria', 'cerveza', 'cerve$', 'cervecita', 'ceremesa', 'cemesa', 'turias', 'copas', 'cubata', 'vermut', 'tapa', 'tapas', 'tapitas', 'bravas', 'vino', 'cata$', 'zumo$', 'fanta$', 'bebida$', 'hooka',
+                'comida', 'comifa', 'cena', 'cenita', 'cenorria', 'cenote', 'almuerzo', 'desayuno', 'merienda', 'bocadillo', 'bocata', 'bocateria', 'bocadelia', 'hamburguesa', 'sushi', 'ramen', 'japones', 'kebab', 'shawarma', 'donner', 'doner', 'burrito', 'tacos', 'chino', 'thai', 'wok', 'buffet', 'brunch', 'ensaimada', 'fideus', 'fideua', 'torra$',
                 'helado', 'heladeria', 'gelateria', 'churreria', 'horchateria', 'gastro', 'kitchen', 'bistro', 'taberna', 'tavern', 'tasca', 'brasa', 'asador', 'marisqueria', 'arroceria', 'paella', 'trattoria', 'osteria', 'cantina',
+                'mochitaro', 'el alfil', '7 nudos', 'distrito 37', 'destino puerto', 'bla bla', 'garaje foodie', 'bosfor', 'fitz$', 'cirerer', 'plaza osca', 'romea', 'terranea', 'la corona de aragon', 'los olivares',
                 'trifasic', 'mocafe', 'panzerotti', 'rincon da terra', 'raco de la mar', 'fumiferro', 'fusta 358', 'antica stazione', 'navia', 'suculent', 'fuji', 'hong kong', 'casa david', 'camaleon', 'trinquet', 'dehesa', 'cal pep',
                 'enrico cordone', "mj's", 'begin ', "l'ultim vago", 'st. patrick', 'solet de sants', 'montcada etxea', 'ca rakel', 'gino banana', 'tagomago', 'las mananitas', 'el cerezo', 'bonavista', 'p amuri', 'llooly',
                 'bodega', 'pollo carnivoro', 'bebidas', 'zero11', 'arcos 38', 'el cafe del tren', 'bar minguet', 'cafe bali', 'caf bali', 'the tapa negra', 'rambla the bakers', 'the baker', 'baru', 'imperio gourmet', 'horno de los borrachos',
@@ -2704,7 +2843,8 @@
                 'american express', 'amex', 'tarjeta credito', 'tarjeta de credito',
                 'amazon', 'aliexpress', 'temu', 'shein', 'ebay', 'wallapop', 'vinted', 'miravia', 'pccomponentes', 'mediamarkt', 'media markt', 'fnac', 'apple store', 'el corte ingles', 'corte ingles',
                 'zara', 'pull&bear', 'pull and bear', 'bershka', 'stradivarius', 'massimo dutti', 'mango', 'h&m', 'primark', 'uniqlo', 'springfield', 'cortefiel', 'kiabi', 'lefties', 'oysho', 'calzedonia', 'intimissimi', 'nike', 'adidas', 'foot locker', 'jd sports', 'zapatillas', 'ropa', 'chaqueta', 'polo', 'pantalon', 'camiseta', 'traje', 'zapateria',
-                'libreria', 'papeleria', 'estanco', 'loteria', 'auriculares', 'movil', 'protector', 'ventilador', 'taza', 'disfraz', 'paypal', 'compra ', 'antiguedades', 'expona',
+                'libreria', 'papeleria', 'estanco', 'loteria', 'auriculares', 'auricularios', 'cascos$', 'movil', 'protector', 'ventilador', 'taza', 'disfraz', 'paypal', 'compra ', 'antiguedades', 'expona',
+                'alfombrilla raton', 'soporte monitor', 'adaptador', 'kiosco', 'multitienda', 'bolis$', 'boli$', 'libreta', 'tarjetero', 'paquete correos', 'fotoestudio', 'paris trading',
                 'secretos de anna', 'magoria', 'drac grafics', 'pepco', 'parfois', 'j. l. moda hombre', 'celio valencia', 'rossmann drogueria', '12550 valencia colon', 'carlos argui', 'app clariano', 'mm valencia colon', 'natura$', 'amzn mktp', 'wingz', 'alipay', 'ea swiss', 'google payment ie'
             ];
             if (comprasKw.some(k => contiene(c, k))) {
@@ -2714,6 +2854,12 @@
             // 13. TRANSFERENCIAS (Los Bizums nunca van a Transferencias)
             if (contiene(c, 'transferencia') || contiene(c, 'abono por transferencia')) {
                 return "Transferencias";
+            }
+
+            // 14. MEMORIA AUTOMÁTICA DE COMERCIOS (Aprende de establecimientos ya clasificados antes en tu historial)
+            const catAprendida = buscarCategoriaEnHistorial(concepto, tipo);
+            if (catAprendida) {
+                return catAprendida;
             }
 
             return tipo === 'ingreso' ? "Otros ingresos" : "Otros gastos";
@@ -6378,32 +6524,159 @@ Esto sustituirá los ${movimientos.length} movimientos actuales. ¿Continuar?`;
             const pctCivic = civicTotal > 0 ? Math.min(100, (pagadoCivic / civicTotal) * 100) : 100;
             const completado = pagadoCivic >= civicTotal - 0.01;
             return `
-                <div class="p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-amber-200/70 dark:border-amber-800/70 flex items-center justify-between gap-2.5">
+                <div class="p-2.5 rounded-xl bg-white/85 dark:bg-slate-900/75 border border-amber-200/70 dark:border-amber-800/70 flex items-center justify-between gap-2.5">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        <svg viewBox="0 0 88 34" width="68" height="26" class="shrink-0 drop-shadow-sm" aria-label="Honda Civic 2007 Champán">
+                        <svg viewBox="0 0 156 78" width="98" height="49" class="shrink-0 drop-shadow-sm" aria-label="Honda Civic 2007 FK 3349 FLB">
                             <defs>
-                                <linearGradient id="civicChampagneGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                                    <stop offset="0%" stop-color="#efe3c8"/>
-                                    <stop offset="50%" stop-color="#d5c198"/>
-                                    <stop offset="100%" stop-color="#b59d72"/>
+                                <linearGradient id="civicRoofGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#8b877d"/>
+                                    <stop offset="45%" stop-color="#58544b"/>
+                                    <stop offset="100%" stop-color="#3a3731"/>
                                 </linearGradient>
+                                <linearGradient id="civicBodyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" stop-color="#a8a08f"/>
+                                    <stop offset="28%" stop-color="#7c7566"/>
+                                    <stop offset="68%" stop-color="#575247"/>
+                                    <stop offset="100%" stop-color="#35322b"/>
+                                </linearGradient>
+                                <linearGradient id="civicTailGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#90897a"/>
+                                    <stop offset="55%" stop-color="#615b50"/>
+                                    <stop offset="100%" stop-color="#3b3730"/>
+                                </linearGradient>
+                                <linearGradient id="civicGlassGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" stop-color="#475569"/>
+                                    <stop offset="45%" stop-color="#1e293b"/>
+                                    <stop offset="100%" stop-color="#0f172a"/>
+                                </linearGradient>
+                                <linearGradient id="civicRedBar" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" stop-color="#b91c1c"/>
+                                    <stop offset="35%" stop-color="#ef4444"/>
+                                    <stop offset="72%" stop-color="#dc2626"/>
+                                    <stop offset="100%" stop-color="#f97316"/>
+                                </linearGradient>
+                                <radialGradient id="civicWheelRim" cx="45%" cy="40%" r="60%">
+                                    <stop offset="0%" stop-color="#f8fafc"/>
+                                    <stop offset="60%" stop-color="#cbd5e1"/>
+                                    <stop offset="100%" stop-color="#64748b"/>
+                                </radialGradient>
                             </defs>
-                            <!-- Carrocería 2007 Honda Civic (8ª gen perfil afilado) en color champán -->
-                            <path d="M6 23 L8 17 Q12 13 24 11 L37 6 Q49 5 61 10 L76 14 Q83 16 84 21 L83 24 L74 24 A7 7 0 0 0 60 24 L28 24 A7 7 0 0 0 14 24 L7 24 Z" fill="url(#civicChampagneGrad)" stroke="#8c754d" stroke-width="1.2"/>
-                            <!-- Ventanillas tintadas -->
-                            <path d="M26 11.5 L38 7.5 L47 7.5 L47 13 L25 13 Z" fill="#1e293b" opacity="0.88"/>
-                            <path d="M49 7.5 L59 10.5 L63 13 L49 13 Z" fill="#1e293b" opacity="0.88"/>
-                            <!-- Faro delantero y piloto trasero -->
-                            <path d="M77 15.5 L83 17.5 L81 19.5 L76 18 Z" fill="#fef08a"/>
-                            <path d="M7 16.5 L11 16 L10.5 19 L6.5 19 Z" fill="#f43f5e"/>
-                            <!-- Ruedas -->
-                            <circle cx="21" cy="24.5" r="5.5" fill="#1e293b"/>
-                            <circle cx="21" cy="24.5" r="2.8" fill="#cbd5e1"/>
-                            <circle cx="67" cy="24.5" r="5.5" fill="#1e293b"/>
-                            <circle cx="67" cy="24.5" r="2.8" fill="#cbd5e1"/>
+
+                            <!-- Sombra bajo el coche (alineada con perspectiva 3/4) -->
+                            <ellipse cx="78" cy="63.5" rx="68" ry="6.2" transform="rotate(-6.5 78 63.5)" fill="#0f172a" opacity="0.22"/>
+
+                            <!-- Rueda trasera izquierda asomando ligeramente -->
+                            <ellipse cx="23" cy="57.2" rx="6.2" ry="4.6" fill="#18181b"/>
+
+                            <!-- Silueta principal Honda Civic 8ª gen FK (3/4 trasera derecha fiel a la foto) -->
+                            <path d="M12 46 Q9 38 14 31 Q21 21 38 14 Q57 8 83 9 Q106 10 123 22 L134 26 Q145 29 147 37 L146 46 Q144 50 139 50 L127 52 L96 58 L70 61 Q44 63 24 60 Q14 58 11 52 Z" fill="url(#civicBodyGrad)" stroke="#2e2b26" stroke-width="1.15" stroke-linejoin="round"/>
+
+                            <!-- Techo y pilar trasero oscuro metálico -->
+                            <path d="M36 15 Q57 8.5 84 9.5 Q104 10.5 121 21.5 L117 22.5 Q98 13.5 79 13.5 Q57 13 38 17.5 Z" fill="url(#civicRoofGrad)"/>
+
+                            <!-- Panel portón trasero esculpido -->
+                            <path d="M13 35 Q36 39 64 38 Q67 48 63 58 Q38 61 16 56 Q10 51 11 43 Z" fill="url(#civicTailGrad)" opacity="0.72"/>
+
+                            <!-- Luneta trasera superior (forma huevo característica FK) -->
+                            <path d="M21 24 Q33 13.5 55 12.5 Q70 12.5 76 17.5 Q71 25 57 26.5 Q37 27 21 24 Z" fill="url(#civicGlassGrad)" stroke="#1e293b" stroke-width="0.8"/>
+                            <!-- Reflejo de luz en luneta trasera -->
+                            <path d="M27 21 Q39 14.5 57 14.5 Q63 14.8 66 16.5 Q52 17.5 34 22 Z" fill="#e2e8f0" opacity="0.22"/>
+
+                            <!-- Alerón negro partido (rasgo icónico del Civic 2007) + 3ª luz de freno -->
+                            <path d="M19 23.8 Q41 25.8 61 25.4 L58 28.4 Q38 29 17.5 26.8 Z" fill="#111827"/>
+                            <path d="M26 25.1 Q38 26.1 49 26" stroke="#ef4444" stroke-width="1.25" stroke-linecap="round"/>
+
+                            <!-- Franja inferior de cristal bajo el alerón -->
+                            <path d="M17 27.2 Q38 29.4 58 28.8 L54 32.8 Q35 33.8 14 31.2 Z" fill="#0f172a"/>
+
+                            <!-- Barra de pilotos traseros continua (rojo + esquina intermitente ámbar + H Honda) -->
+                            <path d="M13 31.3 Q36 34.2 61 33.5 L64 37.2 Q37 39 11.5 35.6 Z" fill="url(#civicRedBar)" stroke="#7f1d1d" stroke-width="0.6"/>
+                            <!-- Intermitente lateral envolvente naranja/ámbar -->
+                            <path d="M60 33.5 L75 32.2 Q78 33.2 73 36.2 L62.5 37.3 Z" fill="#f59e0b" stroke="#b45309" stroke-width="0.55"/>
+                            <!-- Destello blanco en pilotos -->
+                            <path d="M15 32.8 Q36 35.2 60 34.6" stroke="#fecaca" stroke-width="0.9" opacity="0.7" fill="none"/>
+                            <path d="M40 34.8 L48 35 L47 36.7 L39.5 36.5 Z" fill="#f8fafc" opacity="0.72"/>
+                            <!-- Insignia Honda H centrada -->
+                            <rect x="24.2" y="33.6" width="4.4" height="3.6" rx="0.8" fill="#cbd5e1" stroke="#475569" stroke-width="0.45"/>
+                            <path d="M25.3 34.3 L25.3 36.6 M27.5 34.3 L27.5 36.6 M25.3 35.5 L27.5 35.5" stroke="#1e293b" stroke-width="0.65"/>
+
+                            <!-- Insignia CIVIC bajo el piloto derecho -->
+                            <line x1="46" y1="39.5" x2="53.5" y2="39.2" stroke="#e2e8f0" stroke-width="0.85" stroke-linecap="round" opacity="0.85"/>
+
+                            <!-- Matrícula española 3349 FLB con banda azul UE -->
+                            <g transform="rotate(4.5 28 42.5)">
+                                <rect x="16.5" y="38.8" width="23.5" height="6.8" rx="1.1" fill="#f8fafc" stroke="#334155" stroke-width="0.7"/>
+                                <rect x="16.7" y="39" width="3.1" height="6.4" rx="0.7" fill="#1d4ed8"/>
+                                <text x="29.5" y="43.8" text-anchor="middle" font-size="4.4" font-weight="800" font-family="ui-sans-serif,system-ui,sans-serif" fill="#0f172a" letter-spacing="-0.15">3349 FLB</text>
+                            </g>
+
+                            <!-- Línea corte del portón -->
+                            <path d="M15 47.5 Q32 50 51 49.5 Q55 49.3 56.5 46" fill="none" stroke="#292524" stroke-width="0.75" opacity="0.75"/>
+
+                            <!-- Difusor trasero negro + catadióptrico rojo + ESCAPE TRIANGULAR CROMADO -->
+                            <path d="M12.5 51.5 Q32 56 59 54.5 L66 59.5 Q42 63 18 59 Q13 57 12.5 51.5 Z" fill="#1c1917"/>
+                            <line x1="36" y1="58.6" x2="46.5" y2="59.1" stroke="#dc2626" stroke-width="1.4" stroke-linecap="round"/>
+                            <!-- Escape triangular icónico del Civic 8ª gen -->
+                            <polygon points="54,54.2 63.5,58.8 53,59.5" fill="#09090b" stroke="#e2e8f0" stroke-width="1.15" stroke-linejoin="round"/>
+                            <polygon points="55.3,55.8 60.8,58.3 54.8,58.7" fill="#27272a"/>
+
+                            <!-- Ventanillas laterales oscuras (perfil cuña 5 puertas con pilar C negro) -->
+                            <path d="M88 13.5 Q106 14.5 125 26.5 L122 30.8 L84.5 29.2 Q83 20 88 13.5 Z" fill="url(#civicGlassGrad)" stroke="#111827" stroke-width="0.9"/>
+                            <!-- Pilar B y marco ventanilla -->
+                            <line x1="104.5" y1="15.8" x2="108.5" y2="30.2" stroke="#0f172a" stroke-width="2.1"/>
+                            <!-- Triángulo negro pilar C (maneta trasera oculta) -->
+                            <path d="M84.5 29.2 L88 13.5 L92 14 L89.5 29.4 Z" fill="#111827"/>
+                            <!-- Reflejo de cielo en ventanillas laterales -->
+                            <path d="M107 18 Q115 21 122 27 L116 28 Q111 23 107 19.5 Z" fill="#cbd5e1" opacity="0.22"/>
+
+                            <!-- Retrovisor lateral -->
+                            <path d="M123.5 27.5 Q128.5 26 130.5 28.8 Q129.5 31.8 125 31.5 Z" fill="#292524" stroke="#64748b" stroke-width="0.5"/>
+
+                            <!-- Pliegue lateral esculpido (hombro) + maneta delantera cromada -->
+                            <path d="M74 35.5 Q102 35 139 32.5" fill="none" stroke="#c7bfb0" stroke-width="1" opacity="0.55"/>
+                            <path d="M96 47.5 L124 44.5" fill="none" stroke="#292524" stroke-width="0.9" opacity="0.55"/>
+                            <line x1="105" y1="30.5" x2="103" y2="49.5" stroke="#292524" stroke-width="0.65" opacity="0.5"/>
+                            <rect x="111.5" y="32.4" width="5.2" height="1.8" rx="0.8" fill="#cbd5e1" stroke="#334155" stroke-width="0.4"/>
+
+                            <!-- Paso de rueda negro trasero y delantero -->
+                            <path d="M72 60 Q73 41 85.5 40 Q97 40 97.5 56" fill="#111827"/>
+                            <path d="M125.5 51.5 Q127 36.5 135.5 36.5 Q143 37 142.5 49.5" fill="#111827"/>
+
+                            <!-- Rueda trasera derecha (llanta 7 radios plateada en perspectiva) -->
+                            <g transform="translate(84.5 54)">
+                                <ellipse cx="0" cy="0" rx="10.2" ry="13.8" fill="#18181b" stroke="#09090b" stroke-width="0.9"/>
+                                <ellipse cx="1.2" cy="0" rx="7.2" ry="10.4" fill="#334155" stroke="url(#civicWheelRim)" stroke-width="1.5"/>
+                                <!-- 7 radios plateados -->
+                                <g stroke="#e2e8f0" stroke-width="1.35" stroke-linecap="round">
+                                    <line x1="1.2" y1="0" x2="1.2" y2="-9.2"/>
+                                    <line x1="1.2" y1="0" x2="6.3" y2="-5.4"/>
+                                    <line x1="1.2" y1="0" x2="7.1" y2="2.2"/>
+                                    <line x1="1.2" y1="0" x2="4.1" y2="8.4"/>
+                                    <line x1="1.2" y1="0" x2="-1.9" y2="8.4"/>
+                                    <line x1="1.2" y1="0" x2="-4.7" y2="2.2"/>
+                                    <line x1="1.2" y1="0" x2="-3.8" y2="-5.4"/>
+                                </g>
+                                <ellipse cx="1.2" cy="0" rx="2" ry="2.7" fill="#cbd5e1" stroke="#475569" stroke-width="0.5"/>
+                            </g>
+
+                            <!-- Rueda delantera derecha (llanta 7 radios en perspectiva) -->
+                            <g transform="translate(134.5 46.5)">
+                                <ellipse cx="0" cy="0" rx="6.6" ry="9.8" fill="#18181b" stroke="#09090b" stroke-width="0.8"/>
+                                <ellipse cx="0.9" cy="0" rx="4.5" ry="7.1" fill="#334155" stroke="url(#civicWheelRim)" stroke-width="1.2"/>
+                                <g stroke="#e2e8f0" stroke-width="1" stroke-linecap="round">
+                                    <line x1="0.9" y1="0" x2="0.9" y2="-6.2"/>
+                                    <line x1="0.9" y1="0" x2="4.2" y2="-3.4"/>
+                                    <line x1="0.9" y1="0" x2="4.6" y2="1.8"/>
+                                    <line x1="0.9" y1="0" x2="2.6" y2="5.7"/>
+                                    <line x1="0.9" y1="0" x2="-1.3" y2="5.7"/>
+                                    <line x1="0.9" y1="0" x2="-3.0" y2="1.6"/>
+                                    <line x1="0.9" y1="0" x2="-2.4" y2="-3.6"/>
+                                </g>
+                                <ellipse cx="0.9" cy="0" rx="1.3" ry="1.8" fill="#cbd5e1" stroke="#475569" stroke-width="0.4"/>
+                            </g>
                         </svg>
                         <div class="min-w-0">
-                            <p class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 truncate">Honda Civic 2007 · Champán</p>
+                            <p class="text-[11px] font-extrabold text-slate-800 dark:text-slate-100 truncate">Honda Civic 2007 · 3349 FLB</p>
                             <p class="text-[10px] text-amber-800 dark:text-amber-300 font-semibold">${formatearEuros(pagadoCivic)} / ${formatearEuros(civicTotal)}</p>
                         </div>
                     </div>
@@ -6590,13 +6863,31 @@ Esto sustituirá los ${movimientos.length} movimientos actuales. ¿Continuar?`;
                     `;
                 }
             } else {
-                const kwSug = extraerKeywordSugeridaOtrosGastos(m.concepto);
+                const claveComercio = normalizarClaveComercio(m.concepto);
+                const kwSug = claveComercio || extraerKeywordSugeridaOtrosGastos(m.concepto);
+                const catAutoSug = detectarCategoriaAutomatica(m.concepto, m.tipo, m.fecha);
+                const tieneSugAuto = catAutoSug && catAutoSug !== 'Otros gastos' && catAutoSug !== 'Otros ingresos';
+                const autoReconocibles = movimientos.filter(x => x.categoria === 'Otros gastos' && detectarCategoriaAutomatica(x.concepto, x.tipo, x.fecha) !== 'Otros gastos').length;
+
                 bannerHTML = `
+                    ${autoReconocibles > 0 ? `
+                        <div class="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold text-emerald-900 dark:text-emerald-200">🎯 ${autoReconocibles} apuntes de Otros gastos son reconocibles automáticamente</span>
+                            <button type="button" onclick="limpiarOtrosDesdeBandeja()" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[10.5px] shrink-0">Limpiar ya</button>
+                        </div>
+                    ` : ''}
                     <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">
                         <span>📦 Gasto en <strong>Otros gastos</strong></span>
-                        ${kwSug && kwSug.length >= 3 ? `<label class="flex items-center gap-1.5 font-bold text-pink-600 dark:text-pink-400 cursor-pointer"><input type="checkbox" id="chkReglaBandeja" class="accent-pink-600"> + Regla "${escapeHTML(kwSug.slice(0, 18))}"</label>` : ''}
+                        ${kwSug && kwSug.length >= 3 ? `<label class="flex items-center gap-1.5 font-bold text-pink-600 dark:text-pink-400 cursor-pointer"><input type="checkbox" id="chkReglaBandeja" ${claveComercio ? 'checked' : ''} class="accent-pink-600"> + Regla "${escapeHTML(kwSug.slice(0, 18))}"</label>` : ''}
                     </div>
                 `;
+                if (tieneSugAuto) {
+                    accionesHTML = `
+                        <button type="button" onclick="clasificarDesdeBandeja(${m.id}, '${escapeHTML(catAutoSug)}', true)" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold text-xs shadow-sm">
+                            ✨ Sugerencia automática: ${iconoCategoria(catAutoSug)} ${escapeHTML(catAutoSug)}
+                        </button>
+                    `;
+                }
             }
 
             const chipsCats = [
@@ -6639,6 +6930,15 @@ Esto sustituirá los ${movimientos.length} movimientos actuales. ¿Continuar?`;
             `;
         }
 
+        function limpiarOtrosDesdeBandeja() {
+            const movidos = reclasificarSoloOtrosGastos(true);
+            if (movidos > 0) {
+                _bandejaItemsCache = obtenerElementosBandejaRapida();
+                _bandejaIndice = 0;
+                renderizarBandejaRapida();
+            }
+        }
+
         function clasificarDesdeBandeja(id, nuevaCat, chequearRegla = false) {
             const m = movimientos.find(x => x.id === id);
             if (!m) return;
@@ -6649,7 +6949,7 @@ Esto sustituirá los ${movimientos.length} movimientos actuales. ¿Continuar?`;
 
             const chkRegla = document.getElementById('chkReglaBandeja');
             if (chequearRegla && chkRegla && chkRegla.checked) {
-                const kw = extraerKeywordSugeridaOtrosGastos(m.concepto);
+                const kw = normalizarClaveComercio(m.concepto) || extraerKeywordSugeridaOtrosGastos(m.concepto);
                 if (kw && kw.length >= 3) {
                     reglasPropias = reglasPropias.filter(r => r.keyword !== kw);
                     reglasPropias.unshift({ keyword: kw, categoria: nuevaCat });
