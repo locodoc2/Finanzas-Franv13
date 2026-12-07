@@ -256,7 +256,7 @@
                     <div>
                         <div class="flex items-center gap-1.5">
                             <h1 class="text-lg sm:text-xl font-extrabold tracking-tight leading-tight">Finanzas Fran</h1>
-                            <span class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-white/15 text-sky-200 border border-white/20">v37</span>
+                            <span class="text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-white/15 text-sky-200 border border-white/20">v38</span>
                         </div>
                         <p id="subtituloHeaderEstado" class="text-[10px] text-sky-200/80 font-medium leading-tight">Control móvil personal</p>
                     </div>
@@ -548,10 +548,22 @@
                             <h3 class="font-bold text-sm text-slate-800 dark:text-white">🔁 Pagos Recurrentes</h3>
                             <p class="text-[11px] text-slate-400">Suscripciones y cuotas periódicas</p>
                         </div>
-                        <span id="badgeTotalRecurrentes" class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">~27,38&nbsp;€/mes</span>
+                        <span id="badgeTotalRecurrentes" class="text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300">Top 6</span>
                     </div>
                     <div id="contenedorRecurrentes" class="space-y-1.5 max-h-56 overflow-y-auto pr-0.5"></div>
                 </div>
+            </div>
+
+            <!-- Ranking Top 5 Comercios del Periodo + Alerta de Liquidez BBVA -->
+            <div class="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200/70 dark:border-slate-800 space-y-3">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                        <h3 class="font-bold text-sm text-slate-800 dark:text-white">🏪 Top 5 Comercios del Periodo</h3>
+                        <p class="text-[11px] text-slate-400">Establecimientos con mayor gasto neto (toca para ver en Historial)</p>
+                    </div>
+                    <span id="badgeLiquidezBBVAProximos" class="hidden text-[10.5px] font-extrabold px-2.5 py-1 rounded-full"></span>
+                </div>
+                <div id="contenedorTopComercios" class="space-y-1.5"></div>
             </div>
 
             <!-- Desglose por Categoría con Desplegable Lazy -->
@@ -816,8 +828,25 @@
                     <select id="filtroCategoriaHistorial" onchange="resetHistorialYRender()" class="bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200"><option value="TODAS">Todas las categorías</option></select>
                 </div>
 
-                <!-- Filtro por Rango de Importe (€) con extremos de trenes (desplegable en móvil) -->
-                <div id="panelRangoImporte" class="hidden pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                <!-- Filtro por Rango de Fechas + Rango de Importe (€) con extremos de trenes (desplegable en móvil) -->
+                <div id="panelRangoImporte" class="hidden pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                    <div class="space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Rango de fechas</span>
+                            <button type="button" id="btnResetFechasHistorial" onclick="resetearFechasHistorial()" class="hidden text-[10px] font-bold text-orange-600 dark:text-orange-400 hover:underline">Limpiar fechas</button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1">
+                                <span class="text-[10px] font-bold text-slate-400">Desde</span>
+                                <input type="date" id="filtroFechaDesde" onchange="onFiltroFechaHistorialChange()" class="w-full bg-transparent text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none">
+                            </div>
+                            <div class="flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1">
+                                <span class="text-[10px] font-bold text-slate-400">Hasta</span>
+                                <input type="date" id="filtroFechaHasta" onchange="onFiltroFechaHistorialChange()" class="w-full bg-transparent text-[11px] font-bold text-slate-700 dark:text-slate-200 focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="space-y-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Importe (€)</span>
                         <div class="flex items-center gap-1.5">
@@ -844,6 +873,7 @@
                             <input type="number" id="inputImporteMax" min="0" step="1" value="1000" oninput="onInputImporteManual('max')" class="w-full bg-transparent text-xs font-bold text-slate-700 dark:text-slate-200 focus:outline-none">
                             <span class="text-[10px] font-bold text-slate-400">€</span>
                         </div>
+                    </div>
                     </div>
                 </div>
             </div>
@@ -872,7 +902,7 @@
             <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl shadow-sm border border-slate-200/70 dark:border-slate-800 space-y-3.5">
                 <div class="flex items-center justify-between">
                     <h2 class="font-bold text-base text-slate-800 dark:text-white">Importar Extracto BBVA</h2>
-                    <span class="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2.5 py-1 rounded-full font-bold uppercase">Multianual · v37</span>
+                    <span class="text-[10px] bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 px-2.5 py-1 rounded-full font-bold uppercase">Multianual · v38</span>
                 </div>
                 <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                     Sube tus archivos <strong>Excel (.xlsx / .xls)</strong> o <strong>CSV</strong> de BBVA (puedes seleccionar varios a la vez). Limpia tildes rotas, deduplica por saldo BBVA y abre revisión rápida para los dudosos.
@@ -1613,7 +1643,7 @@
                 const db = await abrirIDB();
                 await new Promise((resolve, reject) => {
                     const tx = db.transaction(IDB_STORE, 'readwrite');
-                    tx.objectStore(IDB_STORE).put(payload, 'snapshot_v37');
+                    tx.objectStore(IDB_STORE).put(payload, 'snapshot_v38');
                     tx.oncomplete = () => resolve();
                     tx.onerror = () => reject(tx.error);
                 });
@@ -1628,8 +1658,14 @@
                     const db = await abrirIDB();
                     return await new Promise((resolve, reject) => {
                         const tx = db.transaction(IDB_STORE, 'readonly');
-                        const req = tx.objectStore(IDB_STORE).get('snapshot_v37');
-                        req.onsuccess = () => resolve(req.result || null);
+                        const store = tx.objectStore(IDB_STORE);
+                        const req = store.get('snapshot_v38');
+                        req.onsuccess = () => {
+                            if (req.result) { resolve(req.result); return; }
+                            const reqOld = store.get('snapshot_v37');
+                            reqOld.onsuccess = () => resolve(reqOld.result || null);
+                            reqOld.onerror = () => resolve(null);
+                        };
                         req.onerror = () => reject(req.error);
                     });
                 })();
@@ -2150,12 +2186,30 @@
             const kw = normalizarTexto(document.getElementById('reglaKeyword').value);
             const cat = document.getElementById('reglaCategoria').value;
             if (!kw) return;
+            const afectados = movimientos.filter(m => !m.manual && m.categoria !== cat && normalizarTexto(m.concepto).includes(kw));
+            const totalEur = afectados.reduce((acc, m) => acc + m.importe, 0);
+
             reglasPropias = reglasPropias.filter(r => r.keyword !== kw);
             reglasPropias.unshift({ keyword: kw, categoria: cat });
             guardarDatos();
             document.getElementById('reglaKeyword').value = '';
             renderizarReglasPropias();
-            mostrarToast(`✨ Regla guardada: "${kw}" → ${cat}`, "Aplicar ya", () => reclasificarTodo());
+
+            if (afectados.length > 0) {
+                mostrarToast(
+                    `✨ Regla "${kw}" → ${cat} (${afectados.length} mov. · ${formatearEuros(totalEur)}).`,
+                    `Aplicar a los ${afectados.length}`,
+                    () => {
+                        afectados.forEach(m => { m.categoria = cat; });
+                        guardarDatos();
+                        renderizarComerciosFrecuentesOtrosGastos();
+                        actualizarVista();
+                        mostrarToast(`✅ ${afectados.length} movimientos actualizados (${formatearEuros(totalEur)}).`);
+                    }
+                );
+            } else {
+                mostrarToast(`✨ Regla guardada para futuros extractos: "${kw}" → ${cat}`);
+            }
         }
 
         function eliminarReglaPropia(idx) {
@@ -2330,6 +2384,7 @@
                 id: nuevoId(),
                 tipo,
                 fecha,
+                fechaContable: fecha,
                 categoria,
                 importe,
                 concepto,
@@ -2563,7 +2618,7 @@
             const excluidas = new Set(['Otros gastos', 'Otros ingresos', 'Transferencias', 'Viajes']);
             for (let i = 0; i < movimientos.length; i++) {
                 const m = movimientos[i];
-                if (!m || !m.categoria || excluidas.has(m.categoria)) continue;
+                if (!m || !m.manual || !m.categoria || excluidas.has(m.categoria)) continue;
                 const clave = normalizarClaveComercio(m.concepto);
                 if (!clave) continue;
                 const mapKey = `${m.tipo}|${clave}`;
@@ -2749,7 +2804,7 @@
                 'cine', 'kinepolis', 'cinesa', 'yelmo', 'teatro', 'concierto', 'entradas', 'entrada bsf', 'bsf valencia', 'ticketmaster', 'fever', 'dice', 'bigsound', 'gran sonido', 'festival', 'discoteca', 'disco$', 'pub ', 'club ', 'lounge', 'opium',
                 'despedida', 'despeddia', 'chalet', 'fiesta', 'party', 'cumple', 'bolera', 'escape room', 'museo', 'parque', 'portaventura', 'oceanografic', 'bioparc', 'cashless', 'vivaticket', 'groupon',
                 'ilusiona', 'magik lounge', 'galaxy lounge', 'idasfest', 'gofun', 'falla', 'prefallas', 'enterticket', 'binguo', 'binguito', 'musicot', 'juagolin', 'la fabrica dels somnis',
-                'anthropic', 'claude sub', 'sport motor circuit', 'roig arena', 'tardeo', 'danjoscar karting', 'karting abella', 'joventut de badalona', 'havana disco', 'maremoto', 'apolo 23', 'techfun', 'baauls attraction', 'port aventura', 'beachbol', 'marina beach club', 'exit valencia', 'vector ronda'
+                'anthropic', 'claude sub', 'sport motor circuit', 'roig arena', 'tardeo', 'danjoscar karting', 'karting abella', 'joventut de badalona', 'havana disco', 'maremoto', 'apolo 23', 'techfun', 'baauls attraction', 'port aventura', 'beachbol', 'marina beach club', 'exit valencia', 'vector ronda', 'ibu dar sl', 'albumar paseos en barca', 'play$'
             ];
             if (ocioKw.some(k => contiene(c, k))) {
                 return "Ocio VLC/BCN";
@@ -2832,7 +2887,7 @@
                 'bodega', 'pollo carnivoro', 'bebidas', 'zero11', 'arcos 38', 'el cafe del tren', 'bar minguet', 'cafe bali', 'caf bali', 'the tapa negra', 'rambla the bakers', 'the baker', 'baru', 'imperio gourmet', 'horno de los borrachos',
                 'fox tavern', 'el bosforo', 'la finestra', 'bastard', 'malafama', 'the patio', 'umalas', 'cocktails', 'el cangrejo', 'bandido bottega', 'monkeys urban food', 'tres mares', 'las palmeras', 'salero',
                 'snack rabat', 'hosteler', 'bodeguero', 'el cirerer', 'el pastisset', 'el filo', 'amazing toko', 'rincon las mananitas', 'mil grullas', 'la 3', 'white night', 'las torres de ciriaco', 'provenza', 'fridays', 'la trinchera',
-                '365 t56', 'el muntal', 'zero 11 ruzafa', 'la madriguera', 'la mas bonita', 'yuksel', 'devinos divinos', 'taco valenciano', 'la peluda', 'baba$', 'hawaika', 'bombon boss', 'stella brutal', 'benvolgut', 'terra acai', 'happy corner', 'hanazono', 'tartalia desserts', 'el garaje foodie', 'pepina pastel', 'la caaita', 'la canita', 'el manchego', 'del barrio al puerto', 'la cachape', 'la pichurrita', 'cookie vlc', 'miyoki', 'brasil acai', 'carajillo', 'delikia', 'picar y tapes', 'braspollo', 'la pistacchieria', 'restauracion spai', 'savory', 'circo serpis', 'spanish poke', 'siroco catedral', 'ca lucina', 'beirut', 'tukeke', 'croquet arte', 'b.k. sta', 'volcano parrilla', 'al dente', 'foc_es_viladecans', 'angus$', 'h de morgana', 'el garatge', 'the royal buddha', 'el sabor de la india', 'tandoori majal', 'ardacho', 'la shawermeria', 'la bola', "l'arrosseria de sants", 'garden nevado', 'mr. majo', 'picaeta bares', 'el cel blau', 'shish mahal', 'a single spark', 'acero street', 'ricotaco', 'la piazza', 'il birbone', 'beak and trotter', 'fum de llum', 'yummy| world', 'bambu garden', 'la blasca', 'raffus', 'barra pintxos', 'nueva casa calabuig', 'u polek', 'nana grill', 'super pollo', 'valor valencia', 'la revuelta', 'la lola', 'tony romas', 'mandalay', 'five guys', 'la salamandra grill', 'felisano food', 'sabbia', 'mandala plaza', 'la rasa', 'glu glu sga', 'bk07605', 'bk08865', 'lemongrass', 'baool', 'saints and scholars', 'sucesa', 'pure and bowl', "ca'pepes", 'l albereda', 'guingueta el campaner', 'mi sitio', 'el pobre juan', 'enclave de mar', 'taste of america', 'la ola del mar', 'euro_kebap', 'st patrick', 'la glotoneria italiana', 'tain wai', 'casa marcelo', 'zazu alameda', 'big ben', 'delicias de chocolate', 'kaffelna', 'tango blues', 'paw rest', 'gelaterie la romana', 'pail kebap', 'meditaco', 'puerto catarroja', 'casa dany 97', 'can soler mar', 'el meson gallego', 'carlus jr', 'panaria', '100montaditos', 'refrescos blanc i verd', 'pasticceria martini', 'el escondite del sur', 'los mejillones 2.0', 'marbella', 'cerverceria lecar', 'pollo guay', 'la bodegueta', 'el fogon de castilla', 'el truhan', 'henrry wottons', 'munscoffee', 'la laguna de uaa', 'la cascada', 'la mar de tapes', 'rodilla sanchez', 'la sucursal', 'lider istanbul', 'vall d ouro', 'wings house', 'rincon las maaanitas', 'a mos redo', 'tap&tap', 'the fitzgerald', 'betlem', 'buen rollito ice cream', 'el rincon de aristotales', 'il caffe di francesco', 'tejeringos alcazar', 'street food', 'karibu', 'entre tapes oliveres', 'terraza baro', 'tarecavending'
+                '365 t56', 'el muntal', 'zero 11 ruzafa', 'la madriguera', 'la mas bonita', 'yuksel', 'devinos divinos', 'taco valenciano', 'la peluda', 'baba$', 'hawaika', 'bombon boss', 'stella brutal', 'benvolgut', 'terra acai', 'happy corner', 'hanazono', 'tartalia desserts', 'el garaje foodie', 'pepina pastel', 'la caaita', 'la canita', 'el manchego', 'del barrio al puerto', 'la cachape', 'la pichurrita', 'cookie vlc', 'miyoki', 'brasil acai', 'carajillo', 'delikia', 'picar y tapes', 'braspollo', 'la pistacchieria', 'restauracion spai', 'savory', 'circo serpis', 'spanish poke', 'siroco catedral', 'ca lucina', 'beirut', 'tukeke', 'croquet arte', 'b.k. sta', 'volcano parrilla', 'al dente', 'foc_es_viladecans', 'angus$', 'h de morgana', 'el garatge', 'the royal buddha', 'el sabor de la india', 'tandoori majal', 'ardacho', 'la shawermeria', 'la bola', "l'arrosseria de sants", 'garden nevado', 'mr. majo', 'picaeta bares', 'el cel blau', 'shish mahal', 'a single spark', 'acero street', 'ricotaco', 'la piazza', 'il birbone', 'beak and trotter', 'fum de llum', 'yummy| world', 'bambu garden', 'la blasca', 'raffus', 'barra pintxos', 'nueva casa calabuig', 'u polek', 'nana grill', 'super pollo', 'valor valencia', 'la revuelta', 'la lola', 'tony romas', 'mandalay', 'five guys', 'la salamandra grill', 'felisano food', 'sabbia', 'mandala plaza', 'la rasa', 'glu glu sga', 'bk07605', 'bk08865', 'lemongrass', 'baool', 'saints and scholars', 'sucesa', 'pure and bowl', "ca'pepes", 'l albereda', 'guingueta el campaner', 'mi sitio', 'el pobre juan', 'enclave de mar', 'taste of america', 'la ola del mar', 'euro_kebap', 'st patrick', 'la glotoneria italiana', 'tain wai', 'casa marcelo', 'zazu alameda', 'big ben', 'delicias de chocolate', 'kaffelna', 'tango blues', 'paw rest', 'gelaterie la romana', 'pail kebap', 'meditaco', 'puerto catarroja', 'casa dany 97', 'can soler mar', 'el meson gallego', 'carlus jr', 'panaria', '100montaditos', 'refrescos blanc i verd', 'pasticceria martini', 'el escondite del sur', 'los mejillones 2.0', 'marbella', 'cerverceria lecar', 'pollo guay', 'la bodegueta', 'el fogon de castilla', 'el truhan', 'henrry wottons', 'munscoffee', 'la laguna de uaa', 'la cascada', 'la mar de tapes', 'rodilla sanchez', 'la sucursal', 'lider istanbul', 'vall d ouro', 'wings house', 'rincon las maaanitas', 'a mos redo', 'tap&tap', 'the fitzgerald', 'betlem', 'buen rollito ice cream', 'el rincon de aristotales', 'il caffe di francesco', 'tejeringos alcazar', 'street food', 'karibu', 'entre tapes oliveres', 'terraza baro', 'tarecavending', 'swagat', 'tantomonta valencia', 'el cullerot de sants sl', 'malafama canyamelar', 'r llull 6', 'el viaedo', 'el vinedo', 'yanyan zhou', '3919 / cataluaa', '3919 / cataluna', '11 de calle', 'unic$', 'ulises park', 'expblascoibanez', 'omaly', 'croquet arte', 'bbida', 'burguir'
             ];
             if (restKw.some(k => contiene(c, k))) {
                 return "Restaurantes/bares";
@@ -2845,7 +2900,7 @@
                 'zara', 'pull&bear', 'pull and bear', 'bershka', 'stradivarius', 'massimo dutti', 'mango', 'h&m', 'primark', 'uniqlo', 'springfield', 'cortefiel', 'kiabi', 'lefties', 'oysho', 'calzedonia', 'intimissimi', 'nike', 'adidas', 'foot locker', 'jd sports', 'zapatillas', 'ropa', 'chaqueta', 'polo', 'pantalon', 'camiseta', 'traje', 'zapateria',
                 'libreria', 'papeleria', 'estanco', 'loteria', 'auriculares', 'auricularios', 'cascos$', 'movil', 'protector', 'ventilador', 'taza', 'disfraz', 'paypal', 'compra ', 'antiguedades', 'expona',
                 'alfombrilla raton', 'soporte monitor', 'adaptador', 'kiosco', 'multitienda', 'bolis$', 'boli$', 'libreta', 'tarjetero', 'paquete correos', 'fotoestudio', 'paris trading',
-                'secretos de anna', 'magoria', 'drac grafics', 'pepco', 'parfois', 'j. l. moda hombre', 'celio valencia', 'rossmann drogueria', '12550 valencia colon', 'carlos argui', 'app clariano', 'mm valencia colon', 'natura$', 'amzn mktp', 'wingz', 'alipay', 'ea swiss', 'google payment ie'
+                'secretos de anna', 'magoria', 'drac grafics', 'pepco', 'parfois', 'j. l. moda hombre', 'celio valencia', 'rossmann drogueria', '12550 valencia colon', 'carlos argui', 'app clariano', 'mm valencia colon', 'natura$', 'amzn mktp', 'wingz', 'alipay', 'ea swiss', 'google payment ie', 'blanc markt collection, s', 'calzados elche'
             ];
             if (comprasKw.some(k => contiene(c, k))) {
                 return "Compras, ropa";
@@ -3098,7 +3153,7 @@
                             concepto: finalConcepto
                         };
                         if (fechaValStr) nuevoMov.fechaValor = fechaValStr;
-                        if (fechaContStr && fechaContStr !== fechaStr) nuevoMov.fechaContable = fechaContStr;
+                        if (fechaContStr) nuevoMov.fechaContable = fechaContStr;
                         if (saldoPosterior !== null) nuevoMov.saldoBBVA = saldoPosterior;
 
                         nuevosLote.push(nuevoMov);
@@ -3372,8 +3427,9 @@
                 let count = 0;
                 for (let i = 0; i < movimientos.length; i++) {
                     const m = movimientos[i];
-                    if (fechaCorteISO && m.fecha && m.fecha > fechaCorteISO) continue;
-                    if (m.fecha >= fechaDesde) {
+                    const fBanco = m.fechaContable || m.fecha || '';
+                    if (fechaCorteISO && fBanco && fBanco > fechaCorteISO) continue;
+                    if (fBanco >= fechaDesde) {
                         flujoAcum += (m.tipo === 'ingreso' ? m.importe : -m.importe);
                         count++;
                     }
@@ -3896,6 +3952,7 @@
             renderizarPrevisionYPresupuestos(stats, modoPer, valPer, diasPeriodo, diasTotalesMes);
             renderizarViajesPorFechas();
             renderizarPagosRecurrentes();
+            renderizarTopComerciosPeriodo(movPeriodo);
             renderizarBalanceAnual();
             renderizarDesgloseAcordeones(stats);
 
@@ -4173,16 +4230,45 @@
             mostrarToast(`✈️ Viaje "${nombre}" añadido.`, 'Reclasificar fechas', () => reclasificarTodo());
         }
 
+        function onFiltroFechaHistorialChange() {
+            const dDesde = document.getElementById('filtroFechaDesde');
+            const dHasta = document.getElementById('filtroFechaHasta');
+            const btnReset = document.getElementById('btnResetFechasHistorial');
+            const hayFechas = Boolean((dDesde && dDesde.value) || (dHasta && dHasta.value));
+            if (btnReset) btnReset.classList.toggle('hidden', !hayFechas);
+            resetHistorialYRender();
+        }
+
+        function resetearFechasHistorial() {
+            const dDesde = document.getElementById('filtroFechaDesde');
+            const dHasta = document.getElementById('filtroFechaHasta');
+            if (dDesde) dDesde.value = '';
+            if (dHasta) dHasta.value = '';
+            onFiltroFechaHistorialChange();
+        }
+
         function verMovimientosDeViaje(inicio, fin) {
             cambiarTab('movimientos');
             const modo = document.getElementById('modoPeriodo');
             if (modo) { modo.value = 'TODOS'; actualizarOpcionesPeriodo(); }
             const selCat = document.getElementById('filtroCategoriaHistorial');
-            if (selCat) selCat.value = 'Viajes';
+            if (selCat) selCat.value = 'TODAS';
             const busc = document.getElementById('buscador');
-            if (busc) busc.value = inicio.slice(0, 7);
-            resetHistorialYRender();
-            mostrarToast(`✈️ Mostrando movimientos de viaje (${inicio} a ${fin}).`);
+            if (busc) busc.value = '';
+            const dDesde = document.getElementById('filtroFechaDesde');
+            const dHasta = document.getElementById('filtroFechaHasta');
+            if (dDesde) dDesde.value = inicio;
+            if (dHasta) dHasta.value = fin;
+            const panel = document.getElementById('panelRangoImporte');
+            const btnToggle = document.getElementById('btnToggleRangoSlider');
+            if (panel && panel.classList.contains('hidden')) {
+                panel.classList.remove('hidden');
+                if (btnToggle) {
+                    btnToggle.classList.add('bg-sky-600', 'text-white', 'border-sky-600');
+                }
+            }
+            onFiltroFechaHistorialChange();
+            mostrarToast(`✈️ Mostrando todos los movimientos del viaje (${inicio} a ${fin}).`);
         }
 
         function renderizarViajesPorFechas() {
@@ -4253,6 +4339,148 @@
             const anios = obtenerAniosDisponibles();
             if (anios.length > 0) return anios[0];
             return String(new Date().getFullYear());
+        }
+
+        let _extraMensualPapaSim = 0;
+
+        function cambiarExtraSimuladorPapa(extra) {
+            _extraMensualPapaSim = Number(extra) || 0;
+            renderizarHitosEspecificos();
+        }
+
+        function renderizarSimuladorPapaHTML(deudaViva, cuotaBase) {
+            const base = Math.max(50, Number(cuotaBase) || 450);
+            const cuotasBase = Math.ceil(deudaViva / base);
+            const nuevaCuota = base + _extraMensualPapaSim;
+            const cuotasNuevas = Math.ceil(deudaViva / nuevaCuota);
+            const mesesAhorrados = Math.max(0, cuotasBase - cuotasNuevas);
+            const hoy = new Date();
+            const fechaFin = new Date(hoy.getFullYear(), hoy.getMonth() + cuotasNuevas, 1);
+            const fechaFinStr = fechaFin.toLocaleDateString('es-ES', { month: 'short', year: 'numeric' });
+            const fechaFinCap = fechaFinStr.charAt(0).toUpperCase() + fechaFinStr.slice(1);
+            const opcionesExtra = [0, 100, 200, 300, 550];
+            const btns = opcionesExtra.map(val => {
+                const activo = _extraMensualPapaSim === val;
+                return `<button type="button" onclick="cambiarExtraSimuladorPapa(${val})" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition ${activo ? 'bg-amber-600 text-white shadow-sm' : 'bg-white/80 dark:bg-slate-900 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800'}">${val === 0 ? 'Base' : '+' + val + '€'}</button>`;
+            }).join('');
+            return `
+                <div class="pt-2 border-t border-amber-200/50 dark:border-amber-900/50 space-y-1.5">
+                    <div class="flex items-center justify-between gap-1 flex-wrap">
+                        <span class="text-[9.5px] font-extrabold uppercase text-amber-800 dark:text-amber-300">⚡ Simular extra/mes:</span>
+                        <div class="flex items-center gap-1">${btns}</div>
+                    </div>
+                    <p class="text-[10px] font-semibold text-slate-600 dark:text-slate-300">
+                        Fin estimado: <strong>${fechaFinCap}</strong> (${cuotasNuevas} cuotas)${mesesAhorrados > 0 ? ` · <span class="text-emerald-600 dark:text-emerald-400 font-extrabold">Adelantas ${mesesAhorrados} ${mesesAhorrados === 1 ? 'mes' : 'meses'}</span>` : ''}
+                    </p>
+                </div>
+            `;
+        }
+
+        function filtrarComercioEnHistorial(nombreComercio) {
+            cambiarTab('movimientos');
+            const busc = document.getElementById('buscador');
+            if (busc) busc.value = nombreComercio;
+            const selCat = document.getElementById('filtroCategoriaHistorial');
+            if (selCat) selCat.value = 'TODAS';
+            const selTipo = document.getElementById('filtroTipo');
+            if (selTipo) selTipo.value = 'TODOS';
+            resetHistorialYRender();
+        }
+
+        function renderizarTopComerciosPeriodo(movPeriodo) {
+            const cont = document.getElementById('contenedorTopComercios');
+            const badgeLiq = document.getElementById('badgeLiquidezBBVAProximos');
+            if (!cont) return;
+
+            // 1. Alerta de liquidez en BBVA frente a recibos fijos próximos (próximos 10 días)
+            const pos = calcularPosicion();
+            if (badgeLiq) {
+                if (pos.bbvaAuto && pos.bbvaAuto.disponible) {
+                    const hoy = new Date();
+                    const diaHoy = hoy.getDate();
+                    let proximosFijos = 0;
+                    const detalleFijos = [];
+                    // Alquiler Badal (~380-540 € alrededor del día 29-3)
+                    if (diaHoy >= 24 || diaHoy <= 3) {
+                        proximosFijos += 380;
+                        detalleFijos.push('Alquiler ~380€');
+                    }
+                    // Cuota Préstamo papá (~450-550 € alrededor del día 29-5)
+                    if (pos.deudaPapa > 0 && (diaHoy >= 25 || diaHoy <= 5)) {
+                        const cPapa = Number(configHitos.papaCuotaMensual) || 450;
+                        proximosFijos += cPapa;
+                        detalleFijos.push(`Papá ${cPapa}€`);
+                    }
+                    // Seguro Mutua Madrileña (~112 € alrededor del día 6-22 en meses de cargo)
+                    if (diaHoy >= 4 && diaHoy <= 21) {
+                        proximosFijos += 112;
+                        detalleFijos.push('Seguro ~112€');
+                    }
+
+                    const saldoBBVA = pos.bbvaAuto.saldo;
+                    badgeLiq.classList.remove('hidden');
+                    if (proximosFijos > 0 && saldoBBVA < proximosFijos + 200) {
+                        badgeLiq.className = 'text-[10.5px] font-extrabold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300/80 dark:border-amber-800';
+                        badgeLiq.textContent = `⚠️ BBVA ${formatearEuros(saldoBBVA)} (Próx. fijos: ~${formatearEuros(proximosFijos)})`;
+                    } else {
+                        badgeLiq.className = 'text-[10.5px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800';
+                        badgeLiq.textContent = proximosFijos > 0
+                            ? `✅ Liquidez OK (${detalleFijos.join(' + ')})`
+                            : `🏦 BBVA al día: ${formatearEuros(saldoBBVA)}`;
+                    }
+                } else {
+                    badgeLiq.classList.add('hidden');
+                }
+            }
+
+            // 2. Agrupar gasto de consumo por comercio normalizado
+            const comercios = new Map();
+            for (let i = 0; i < movPeriodo.length; i++) {
+                const m = movPeriodo[i];
+                if (m.tipo !== 'gasto') continue;
+                if (esCategoriaTransferencia(m.categoria) || esCategoriaPatrimonio(m.categoria) || m.categoria === 'Vivienda y suministros') continue;
+                const rawBase = m.concepto.split(' - ')[0].trim();
+                const normBase = normalizarTexto(rawBase);
+                if (!normBase || normBase.startsWith('bizum') || normBase.startsWith('recibo tarjeta') || normBase.startsWith('pago de adeudo')) continue;
+                // Unificar variantes de Mercadona / Panzerotti / Barber Brothers / Ballenoil
+                let key = normBase;
+                let label = rawBase;
+                if (normBase.startsWith('mercadona')) { key = 'mercadona'; label = 'Mercadona'; }
+                else if (normBase.includes('panzerotti')) { key = 'panzerotti'; label = 'Panzerotti Café'; }
+                else if (normBase.startsWith('ballenoil')) { key = 'ballenoil'; label = 'Ballenoil'; }
+                else if (normBase.startsWith('consum')) { key = 'consum'; label = 'Consum'; }
+                else if (normBase.startsWith('lidl')) { key = 'lidl'; label = 'Lidl'; }
+
+                const prev = comercios.get(key) || { key, label, cat: m.categoria, total: 0, count: 0 };
+                prev.total += m.importe;
+                prev.count += 1;
+                comercios.set(key, prev);
+            }
+
+            const top5 = Array.from(comercios.values())
+                .sort((a, b) => b.total - a.total)
+                .slice(0, 5);
+
+            if (top5.length === 0) {
+                cont.innerHTML = `<p class="text-[11px] text-slate-400">Sin compras en comercios en este periodo.</p>`;
+                return;
+            }
+
+            const maxTotal = Math.max(1, top5[0].total);
+            cont.innerHTML = top5.map((c, idx) => {
+                const pct = Math.min(100, (c.total / maxTotal) * 100);
+                return `
+                    <button type="button" onclick="filtrarComercioEnHistorial('${escapeHTML(c.label.replace(/'/g, ''))}')" class="w-full text-left p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/60 dark:border-slate-700 transition space-y-1">
+                        <div class="flex justify-between items-center gap-2 text-xs">
+                            <span class="font-bold text-slate-800 dark:text-slate-100 truncate"><span class="text-[10px] font-black text-slate-400 mr-1.5">#${idx + 1}</span>${iconoCategoria(c.cat)} ${escapeHTML(c.label)} <span class="text-[10px] font-normal text-slate-400">(${c.count}x)</span></span>
+                            <strong class="text-slate-900 dark:text-white shrink-0 tabular-nums">${formatearEuros(c.total)}</strong>
+                        </div>
+                        <div class="w-full bg-slate-200/70 dark:bg-slate-700/60 rounded-full h-1.5 overflow-hidden">
+                            <div class="h-1.5 rounded-full bg-sky-500" style="width: ${pct}%"></div>
+                        </div>
+                    </button>
+                `;
+            }).join('');
         }
 
         function renderizarPagosRecurrentes() {
@@ -4701,8 +4929,14 @@
             const minImp = sMin ? (Number(sMin.value) || 0) : 0;
             const maxImp = sMax ? (Number(sMax.value) || maxImporteEscalaHistorial) : maxImporteEscalaHistorial;
             const aplicarRango = rangoImporteActivo;
+            const fDesdeEl = document.getElementById('filtroFechaDesde');
+            const fHastaEl = document.getElementById('filtroFechaHasta');
+            const fDesdeVal = fDesdeEl ? fDesdeEl.value : '';
+            const fHastaVal = fHastaEl ? fHastaEl.value : '';
 
             const movLista = movPeriodo
+                .filter(m => !fDesdeVal || (m.fecha && m.fecha >= fDesdeVal))
+                .filter(m => !fHastaVal || (m.fecha && m.fecha <= fHastaVal))
                 .filter(m => !soloBizumsPendientes || esBizumConDudaClasificacion(m))
                 .filter(m => {
                     if (chipHistorialActivo === 'BIZUM') return contiene(normalizarTexto(m.concepto), 'bizum');
@@ -6160,7 +6394,7 @@
                 });
                 const clearIds = [
                     'toastContainer', 'contenedorHitosEspecificos', 'contenedorBalanceAnual',
-                    'contenedorPrevisionYPresupuestos', 'contenedorViajesFechas', 'contenedorRecurrentes',
+                    'contenedorPrevisionYPresupuestos', 'contenedorViajesFechas', 'contenedorRecurrentes', 'contenedorTopComercios',
                     'resumenCategorias', 'compResultadosGlobales', 'compResultadosCategorias', 'listaMovimientosMobile',
                     'listaReglasPropias', 'listaCategoriasPropiasAjustes', 'listaPresupuestosEditor',
                     'listaPartidasPatrimonioEditor', 'contadorHistorial', 'modalEvolucionResumenRango', 'acumResumenCifras', 'subtituloAcumuladoLineal', 'barCatResumenCifras', 'subtituloBarrasCategorias',
@@ -6190,7 +6424,7 @@
                 a.click();
                 a.remove();
                 setTimeout(() => URL.revokeObjectURL(url), 2000);
-                mostrarToast("🌐 Archivo index.html limpio (v37) descargado para GitHub.");
+                mostrarToast("🌐 Archivo index.html limpio (v38) descargado para GitHub.");
             } catch (err) {
                 console.error(err);
                 alert("No se pudo generar la descarga del HTML desde este visor.");
@@ -7077,6 +7311,7 @@ Esto sustituirá los ${movimientos.length} movimientos actuales. ¿Continuar?`;
                     <p class="text-[10px] text-slate-500 dark:text-slate-400">
                         ${pos.countPapa} pagos en BBVA (${formatearEuros(pos.pagadoBBVAPapa)})${pos.cuotasRestantesPapa > 0 ? ` · ~${pos.cuotasRestantesPapa} cuotas (${pos.cuotaMensualPapa} €/mes)` : ''}
                     </p>
+                    ${pos.deudaPapa > 0 ? renderizarSimuladorPapaHTML(pos.deudaPapa, pos.cuotaMensualPapa) : ''}
                 </div>
 
                 <!-- Tarjeta 2: Casa Quart (Edificio progresivo) -->
